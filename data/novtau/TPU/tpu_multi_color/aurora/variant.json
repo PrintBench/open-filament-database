@@ -1,0 +1,14 @@
+{
+  "uuid": "5c4f841c-4293-457f-baaf-79e866b91146",
+  "id": "aurora",
+  "name": "Aurora",
+  "color_hex": [
+    "#36C543",
+    "#B6D032",
+    "#CBA11F",
+    "#A74A2A"
+  ],
+  "traits": {
+    "coextruded": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "uuid": "2f674c36-85f8-4ae8-bd7c-a34fd54f8b64",
+  "id": "matte_white",
+  "name": "Matte White",
+  "color_hex": "#EAEAEA",
+  "traits": {
+    "matte": true
+  }
+}

@@ -2,8 +2,11 @@
 	import { Button, LoadingSpinner, FixHint } from '$lib/components/ui';
 	import { isAuthenticated, currentUser, isSpAuthenticated, currentSpUser, authStore } from '$lib/stores/auth';
 	import type { SubmittedEntry } from '$lib/types/changes';
+	import { CONTRIBUTION_TERMS_URL, CONTRIBUTION_TERMS_VERSION } from '$lib/contributionTerms';
+	import { openConflicts, type ActiveRevision } from '$lib/stores/revision';
+	import { changeStore } from '$lib/stores/changes';
 
-	type Step = 'method' | 'details' | 'success';
+	type Step = 'method' | 'details' | 'revision' | 'success';
 	type SubmitMethod = 'simplyprint' | 'github';
 
 	interface Props {
@@ -12,9 +15,10 @@
 		validationErrorCount: number;
 		validationWarningCount: number;
 		onSubmitSimplyPrint: (
-			amendUuid?: string
+			amendUuid: string | undefined,
+			acceptedTerms: string
 		) => Promise<{ success: boolean; message: string; uuid?: string; prUrl?: string; amended?: boolean }>;
-		onSubmitGitHub: (title: string, description: string) => Promise<{ success: boolean; message: string; prUrl?: string }>;
+		onSubmitGitHub: (title: string, description: string, acceptedTerms: string) => Promise<{ success: boolean; message: string; prUrl?: string }>;
 		onClose: () => void;
 		initialMethod?: SubmitMethod;
 		/**
@@ -22,6 +26,14 @@
 		 * wizard offers to add to the newest one instead of opening a competing PR.
 		 */
 		overlap?: Array<{ entry: SubmittedEntry; paths: string[] }>;
+		/**
+		 * A pull request loaded for revision (stores/revision.ts). When set, the wizard has one
+		 * target: update that PR, or resubmit it if it was returned.
+		 */
+		revision?: ActiveRevision | null;
+		onSubmitRevision?: (
+			description: string
+		) => Promise<{ success: boolean; message: string; uuid?: string; prUrl?: string; revised?: 'amend' | 'resubmit' }>;
 	}
 
 	let {
@@ -33,10 +45,12 @@
 		onSubmitGitHub,
 		onClose,
 		initialMethod,
-		overlap = []
+		overlap = [],
+		revision = null,
+		onSubmitRevision
 	}: Props = $props();
 
-	let step = $state<Step>(initialMethod ? 'details' : 'method');
+	let step = $state<Step>(revision ? 'revision' : initialMethod ? 'details' : 'method');
 	let method = $state<SubmitMethod>(initialMethod ?? 'simplyprint');
 	let submitting = $state(false);
 	let result = $state<{
@@ -45,7 +59,19 @@
 		uuid?: string;
 		prUrl?: string;
 		amended?: boolean;
+		revised?: 'amend' | 'resubmit';
 	} | null>(null);
+
+	// A revision pushes through the bot for a SimplyPrint submitter, and with the visitor's
+	// own GitHub token otherwise (fork authors, maintainers).
+	let revisionNeedsSp = $derived(revision?.via === 'bot' && revision?.as === 'submitter');
+	let revisionSignedIn = $derived(revisionNeedsSp ? $isSpAuthenticated : $isAuthenticated);
+	let revisionNote = $state('');
+	/** Fields someone else changed on main since the submission that are still undecided. */
+	let revisionConflicts = $derived.by(() => {
+		void $changeStore;
+		return revision ? openConflicts(revision).length : 0;
+	});
 
 	// The submission to add to. Amending is only wired up for the SimplyPrint/anon path —
 	// GitHub submissions go to a fork on a per-submission branch, which the bot doesn't own.
@@ -54,6 +80,9 @@
 	// Adding to the open PR is the right default; it is what avoids the conflicting,
 	// out-of-order merges that repeat submissions on the same paths produce.
 	let addToExisting = $state(true);
+
+	// Both submit paths require agreeing to the contribution terms (CONTRIBUTING.md).
+	let agreedToTerms = $state(false);
 
 	// Form fields (GitHub only)
 	let prTitle = $state('');
@@ -72,16 +101,23 @@
 	}
 
 	async function handleSubmit() {
+		// New submissions need the terms box. A revision continues a submission that already
+		// went through it, so the revision step has none (see contributionTerms.ts).
+		const isRevision = !!(revision && onSubmitRevision);
+		if (!isRevision && !agreedToTerms) return;
 		submitting = true;
 		result = null;
 
 		try {
-			if (method === 'simplyprint') {
+			if (isRevision) {
+				result = await onSubmitRevision!(revisionNote);
+			} else if (method === 'simplyprint') {
 				result = await onSubmitSimplyPrint(
-					canAmend && addToExisting ? amendTarget!.uuid : undefined
+					canAmend && addToExisting ? amendTarget!.uuid : undefined,
+					CONTRIBUTION_TERMS_VERSION
 				);
 			} else {
-				result = await onSubmitGitHub(prTitle, prDescription);
+				result = await onSubmitGitHub(prTitle, prDescription, CONTRIBUTION_TERMS_VERSION);
 			}
 
 			if (result?.success) {
@@ -103,8 +139,104 @@
 	let hasValidationErrors = $derived(validationStatus === 'complete' && !validationIsValid);
 </script>
 
+{#snippet termsCheckbox()}
+	<label class="flex cursor-pointer items-start gap-2 text-sm">
+		<input type="checkbox" bind:checked={agreedToTerms} class="mt-0.5" />
+		<span>
+			I agree to the
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- external link to the terms -->
+			<a href={CONTRIBUTION_TERMS_URL} target="_blank" rel="noopener noreferrer" class="text-primary hover:underline"
+				>contribution terms</a
+			><!-- eslint-enable svelte/no-navigation-without-resolve -->: my contribution is MIT-licensed, SimplyPrint may also use it under other licence terms, and I'm
+			allowed to submit it.
+		</span>
+	</label>
+{/snippet}
+
 <div class="flex h-full flex-col">
-	{#if step === 'method'}
+	{#if step === 'revision' && revision}
+		<!-- Revising a loaded pull request: one target, no method choice. -->
+		<div class="flex flex-1 flex-col">
+			<h4 class="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+				Send your fixes
+			</h4>
+
+			{#if hasValidationErrors}
+				<div class="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+					Please fix validation errors before submitting.
+				</div>
+			{/if}
+
+			<div class="flex-1 space-y-3 text-sm">
+				<p class="text-muted-foreground">
+					Your fixed version goes back to the reviewer, together with any comments you wrote.
+					{#if revision.as === 'maintainer'}You are fixing someone else's contribution as a maintainer.{/if}
+				</p>
+
+				{#if revisionConflicts > 0}
+					<div class="rounded-md border border-warning-border bg-warning-surface p-3 text-warning-foreground">
+						Someone else changed {revisionConflicts} field{revisionConflicts === 1 ? '' : 's'} on the live
+						database after this was submitted. Sending now replaces
+						{revisionConflicts === 1 ? 'that change' : 'those changes'} with your values.
+						<a href="/submissions/{revision.prNumber}" class="font-medium text-primary hover:underline"
+							>Check {revisionConflicts === 1 ? 'it' : 'them'} first</a
+						>
+					</div>
+				{/if}
+
+				{#if revision.mode === 'resubmit'}
+					<div>
+						<label for="wizard-revision-note" class="mb-1 block text-sm font-medium">
+							What did you change? <span class="font-normal text-muted-foreground">(optional, for the reviewer)</span>
+						</label>
+						<textarea
+							id="wizard-revision-note"
+							bind:value={revisionNote}
+							rows="3"
+							class="w-full rounded-md border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+							placeholder="Fixed the colour name and the datasheet link…"
+						></textarea>
+					</div>
+				{/if}
+
+				{#if !revisionSignedIn}
+					<p class="text-muted-foreground">
+						{revisionNeedsSp
+							? 'Sign in with the SimplyPrint account that made this submission.'
+							: 'Sign in with GitHub to push your changes.'}
+					</p>
+					<Button onclick={() => (revisionNeedsSp ? authStore.spLogin() : authStore.ghLogin())} variant="primary" size="md">
+						Sign in with {revisionNeedsSp ? 'SimplyPrint' : 'GitHub'}
+					</Button>
+				{:else}
+					<p class="text-xs text-muted-foreground">
+						Signed in as {revisionNeedsSp ? $currentSpUser?.name : `@${$currentUser?.login}`}.
+					</p>
+				{/if}
+			</div>
+
+			{#if revisionSignedIn}
+				<div class="mt-4 shrink-0 space-y-3">
+					{#if result && !result.success}
+						<div class="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+							{result.message}
+						</div>
+					{/if}
+					<Button onclick={handleSubmit} variant="primary" size="md" class="w-full" disabled={submitting || hasValidationErrors}>
+						{#if submitting}
+							<LoadingSpinner />
+							Submitting...
+						{:else if revision.mode === 'amend'}
+							Send fixes
+						{:else}
+							Send fixed version
+						{/if}
+					</Button>
+				</div>
+			{/if}
+		</div>
+
+	{:else if step === 'method'}
 		<!-- Step 1: Choose submission method -->
 		<div class="flex flex-1 flex-col">
 			<h4 class="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">How would you like to submit?</h4>
@@ -249,7 +381,15 @@
 						<p class="text-sm text-muted-foreground">Your changes will be submitted anonymously as a pull request to the database. A maintainer will review and merge them.</p>
 
 						<div class="rounded-md border border-muted bg-muted/30 p-3 text-xs text-muted-foreground">
-							<p>By submitting, you agree that the email address associated with your SimplyPrint account will be used solely to notify you about the status of this submission (e.g. merged, closed, or changes requested). Your email is stored securely and is not shared with third parties.</p>
+							<p>
+								We use the email address on your SimplyPrint account to tell you when this submission is merged,
+								closed or needs changes, and to let you add to it later. It isn't published, and we delete it 6 months
+								after the pull request is merged or closed. See SimplyPrint's
+								<!-- eslint-disable svelte/no-navigation-without-resolve -- external link -->
+								<a href="https://simplyprint.io/legal/privacy" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline"
+									>privacy policy</a
+								><!-- eslint-enable svelte/no-navigation-without-resolve -->. Your changes are public.
+							</p>
 						</div>
 					</div>
 
@@ -259,7 +399,8 @@
 								{result.message}
 							</div>
 						{/if}
-						<Button onclick={handleSubmit} variant="primary" size="md" class="w-full" disabled={submitting}>
+						{@render termsCheckbox()}
+						<Button onclick={handleSubmit} variant="primary" size="md" class="w-full" disabled={submitting || !agreedToTerms}>
 							{#if submitting}
 								<LoadingSpinner />
 								Submitting...
@@ -348,7 +489,12 @@
 								{result.message}
 							</div>
 						{/if}
-						<Button onclick={handleSubmit} variant="primary" size="md" class="w-full" disabled={submitting}>
+						<p class="text-xs text-muted-foreground">
+							The pull request, including its title and description, is public and opened under your GitHub
+							account.
+						</p>
+						{@render termsCheckbox()}
+						<Button onclick={handleSubmit} variant="primary" size="md" class="w-full" disabled={submitting || !agreedToTerms}>
 							{#if submitting}
 								<LoadingSpinner />
 								Creating Pull Request...
@@ -381,10 +527,16 @@
 			</div>
 
 			<h3 class="mb-2 text-lg font-semibold">
-				{result?.amended ? 'Your changes were added to your open submission!' : 'Your changes have been submitted!'}
+				{result?.revised === 'amend'
+					? 'Your fixes were sent!'
+					: result?.revised === 'resubmit'
+						? 'Your fixed version was sent!'
+						: result?.amended
+							? 'Your changes were added to your open submission!'
+							: 'Your changes have been submitted!'}
 			</h3>
 			<p class="mb-6 text-sm text-muted-foreground">
-				A maintainer will review and merge your changes.
+				{result?.revised ? result.message : 'A maintainer will review and merge your changes.'}
 			</p>
 
 			<!-- Flow diagram -->
@@ -405,7 +557,7 @@
 				<div class="rounded-full bg-muted px-3 py-1 text-muted-foreground">Live</div>
 			</div>
 
-			{#if result?.uuid}
+			{#if result?.uuid && !result?.revised}
 				<div class="mb-4 flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs">
 					<span class="text-muted-foreground">Reference:</span>
 					<code class="font-mono">{result.uuid}</code>

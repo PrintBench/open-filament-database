@@ -23,6 +23,7 @@ from pathlib import Path
 
 from ofd.review import applied, github
 from ofd.review.model import DEFAULT_BUDGET_USD, DEFAULT_MODEL
+from ofd.review.render import job_summary
 from ofd.review.run import post, render, review
 
 # Project root for resolving relative paths (ofd/commands/review.py -> repo root).
@@ -127,6 +128,8 @@ def run_review(args: argparse.Namespace) -> int:
     print(render(result))
     for comment in result.get("comments", []):
         print(f"--- inline: {comment['path']}:{comment['line']}\n{comment['body']}\n")
+    # What CI writes to the job summary: cost, unreadable sources, proofs.
+    print(job_summary(result), file=sys.stderr)
     gate = result["sustainability"]["gate"]
     print(
         f"{gate['state'].upper()}: Sustainability sources: {gate['description']}", file=sys.stderr
@@ -139,7 +142,7 @@ def run_post(args: argparse.Namespace) -> int:
     try:
         return post(args.repo, result, args.drop_override)
     except github.GitHubError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        print(f"::error title=AI review::Posting the review failed: {exc}", file=sys.stderr)
         return 1
 
 

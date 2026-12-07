@@ -7,7 +7,7 @@ on:
 
 jobs:
   check-changes:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       has_changes: ${{ steps.check.outputs.has_changes }}
     steps:
@@ -39,7 +39,7 @@ jobs:
   build:
     needs: check-changes
     if: needs.check-changes.outputs.has_changes == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     permissions:
@@ -111,14 +111,19 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
+      # Named per attempt: a re-run keeps the earlier attempt's artifacts, and
+      # deploy-pages refuses to deploy when two share a name.
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: dist/
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
       # Get the last release tag for generating release notes
       - name: Get last release tag
@@ -199,7 +204,7 @@ jobs:
   # Validate the build
   validate:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@v4

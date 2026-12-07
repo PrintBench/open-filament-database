@@ -1,0 +1,9 @@
+{
+  "uuid": "f448d4b1-ac6b-4f62-b143-bc3f3cd0e362",
+  "id": "glow_deep_blue",
+  "name": "Glow Deep Blue",
+  "color_hex": "#22B7F3",
+  "traits": {
+    "glow": true
+  }
+}

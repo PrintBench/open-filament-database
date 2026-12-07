@@ -1,5 +1,5 @@
 """
-Whether a PR may merge without a maintainer: the E1-E22 checklist.
+Whether a PR may merge without a maintainer: the E1-E23 checklist.
 
 The bar depends on what the PR does. New data (whole new files, appended spool
 rows) and changes to values no script can prove (names, colours, traits, links...)
@@ -19,9 +19,17 @@ from datetime import datetime
 
 from ofd.automerge.proof import HUMAN, JUDGED, NEW, PROVABLE, classify
 from ofd.brand_claims import brands_touched, latest_review_states
+from ofd.contribution_terms import accepted as terms_accepted
 from ofd.review.gitdata import ENTITY_FILES
 
 HOLD_LABEL = "hold"
+# Shown in the PR list on every PR whose Auto-merge check passes, in `on` mode only
+# (``merge.sync_label``). It reports the check; it never decides anything.
+AUTOMERGE_LABEL = "auto-merge"
+AUTOMERGE_LABEL_COLOR = "0e8a16"
+AUTOMERGE_LABEL_DESCRIPTION = (
+    "Passes every auto-merge check; merges in a nightly sweep unless labelled hold"
+)
 OVERRIDE_LABELS = (
     "sustainability-verified",
     "uuid-removal-ok",
@@ -57,10 +65,13 @@ SELF_CONTEXT = "Auto-merge"
 # Checks that never block. The brand sign-off relay's job only wakes brand_signoff.yaml,
 # which runs whatever the relay's outcome and posts the required `Brand sign-off`
 # status itself; a relay broken on an old PR branch (#827) must not hold a PR forever.
-IGNORED_CONTEXTS = ("relay",)
+# "Evaluate" and "Merge sweep" are auto_merge.yaml's own jobs: a pull_request_target
+# evaluation runs inside "Evaluate", whose check run on the PR head is still pending
+# while it judges E16, so counting it made every such evaluation hold the PR.
+IGNORED_CONTEXTS = ("relay", "Evaluate", "Merge sweep")
 # Judged only by the Auto-merge check: the other checks are still running when the
 # review comment is posted, GitHub computes mergeability lazily, and E19/E20 are
-# merge-time only. The comment shows every other condition, from ``evaluate`` itself.
+# merge-time only. The comment's auto-merge line shows every other condition.
 LATER = ("E16", "E18", "E19", "E20")
 
 
@@ -226,6 +237,14 @@ def evaluate(s: Snapshot, at_merge: bool = False) -> Eligibility:
         check("E20", waited, f"eligible since {s.eligible_since}")
     author = (s.pr.get("user") or {}).get("login", "")
     check("E21", author.lower() not in {u.lower() for u in s.blocked_users}, f"author {author}")
+    terms_ok = terms_accepted(s.pr.get("body"), (s.pr.get("user") or {}).get("type"))
+    check(
+        "E23",
+        terms_ok,
+        "the author accepted the contribution terms"
+        if terms_ok
+        else "no ticked contribution-terms box in the description",
+    )
 
     items.sort(key=lambda i: int(i.id[1:]))
     return Eligibility(all(i.ok for i in items), head, items)
@@ -302,17 +321,21 @@ def content_items(
     check(
         "E15",
         not touched and gate_green,
-        "no sustainability or mechanical data, gate green"
-        if not touched
-        else "touches sustainability or mechanical data",
+        "no sustainability data, gate green" if not touched else "touches sustainability data",
     )
     ai_errors = [f for f in model.get("findings") or [] if f.get("severity") == "error"]
-    blocked = (NEW in kinds or JUDGED in kinds) and ai_errors
+    # A mechanical value never gates the PR on its own, but one its data sheet doesn't
+    # bear out (a gate note, from the script or the model) is held like a 🔴 finding.
+    mechanical = ((review.get("sustainability") or {}).get("gate") or {}).get("notes") or []
+    if mechanical:
+        detail = f"{len(mechanical)} mechanical value problem(s), e.g. {mechanical[0]}"
+    elif (NEW in kinds or JUDGED in kinds) and ai_errors:
+        detail = f"{len(ai_errors)} 🔴 AI finding(s), e.g. `{ai_errors[0].get('path', '')}`"
+    else:
+        detail = ""
     check(
         "E22",
-        not blocked,
-        "no 🔴 AI finding on new or AI-judged data"
-        if not blocked
-        else f"{len(ai_errors)} 🔴 AI finding(s), e.g. `{ai_errors[0].get('path', '')}`",
+        not detail,
+        detail or "no 🔴 AI finding or mechanical problem on new or AI-judged data",
     )
     return items

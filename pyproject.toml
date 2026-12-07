@@ -6,7 +6,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
-    { name = "Open Filament Collective" }
+    { name = "SimplyPrint ApS" },
+    { name = "Open Filament Database contributors" }
 ]
 keywords = ["filament", "3d-printing", "database", "cli"]
 classifiers = [
@@ -29,7 +30,7 @@ dependencies = [
     "argcomplete>=3.1.0",
     "jsonschema>=4.23.0",
     "markdown>=3.0",
-    "ofd-validator>=0.5.3",
+    "ofd-validator>=0.5.4",
     "pypdf>=6.19.0,<6.20",
     "iniconfig>=2.0.0",
     "referencing>=0.30.0",
@@ -49,10 +50,10 @@ dev = [
 ofd = "ofd.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/OpenFilamentCollective/open-filament-database"
+Homepage = "https://github.com/SimplyPrint/open-filament-database"
 Documentation = "https://api.openfilamentdatabase.org/"
-Repository = "https://github.com/OpenFilamentCollective/open-filament-database"
-Issues = "https://github.com/OpenFilamentCollective/open-filament-database/issues"
+Repository = "https://github.com/SimplyPrint/open-filament-database"
+Issues = "https://github.com/SimplyPrint/open-filament-database/issues"
 WebUI = "http://openfilamentdatabase.org/"
 
 [build-system]

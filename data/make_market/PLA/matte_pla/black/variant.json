@@ -1,0 +1,9 @@
+{
+  "uuid": "8d48ee1d-eae4-499b-9b39-684e98331628",
+  "id": "black",
+  "name": "Black",
+  "color_hex": "#28282B",
+  "traits": {
+    "matte": true
+  }
+}

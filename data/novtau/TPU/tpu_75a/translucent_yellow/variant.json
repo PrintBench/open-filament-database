@@ -1,0 +1,9 @@
+{
+  "uuid": "bdfc8d7e-9050-4c8e-a0ab-bfbf516dd9d2",
+  "id": "translucent_yellow",
+  "name": "Translucent Yellow",
+  "color_hex": "#FAF422",
+  "traits": {
+    "translucent": true
+  }
+}

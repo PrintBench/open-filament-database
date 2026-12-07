@@ -1,0 +1,12 @@
+[
+  {
+    "uuid": "c740d00e-3f1a-44f8-abd0-b820e4a6e4ad",
+    "filament_weight": 1000,
+    "diameter": 1.75,
+    "container_material": "plastic",
+    "empty_spool_weight": 145,
+    "container_width": 66,
+    "container_outer_diameter": 200,
+    "container_hole_diameter": 54
+  }
+]

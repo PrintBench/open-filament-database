@@ -29,7 +29,8 @@ def green() -> Snapshot:
             "draft": False,
             "mergeable": True,
             "labels": [],
-            "user": {"login": "contributor"},
+            "user": {"login": "contributor", "type": "User"},
+            "body": "- [x] I agree to the [contribution terms](https://example.com/terms)",
             "head": {"sha": SHA},
             "base": {"ref": "main", "repo": {"default_branch": "main"}},
         },
@@ -104,6 +105,7 @@ BREAKS = {
         s.raw_diff.append(("A", "000000", "100644", NEW_VARIANT)),
         s.review["model"].update(findings=[{"path": NEW_VARIANT, "severity": "error"}]),
     ),
+    "E23": _set(["pr", "body"], "No terms here."),
 }
 
 
@@ -119,7 +121,7 @@ def test_each_condition_alone_blocks(item):
 @pytest.mark.parametrize("item", sorted(set(BREAKS) - set(LATER), key=lambda k: int(k[1:])))
 def test_each_condition_alone_shows_in_the_review_comment(item):
     """The comment's "Auto-merge:" line comes from ``review_items``: it must never say
-    "nothing holds it" while the check would hold the PR (#835)."""
+    it can merge while the check would hold the PR (#835)."""
     snapshot = copy.deepcopy(green())
     BREAKS[item](snapshot)
     assert item in [i.id for i in review_items(snapshot) if not i.ok]
@@ -129,6 +131,17 @@ def test_every_condition_is_tested_or_left_to_the_check():
     ids = {i.id for i in evaluate(green(), at_merge=True).items}
     assert ids == set(BREAKS)
     assert set(LATER) <= ids
+
+
+def test_auto_merges_own_running_job_does_not_hold_the_pr():
+    """A pull_request_target evaluation runs in auto_merge.yaml's "Evaluate" job, whose
+    check run on the head is pending while it judges E16."""
+    snapshot = green()
+    snapshot.checks.update({"Evaluate": "pending", "Merge sweep": "skipped"})
+    assert evaluate(snapshot, at_merge=True).eligible
+    snapshot.checks["Evaluate brand sign-off"] = "pending"
+    result = evaluate(snapshot, at_merge=True)
+    assert [i.id for i in result.failures] == ["E16"]
 
 
 @pytest.mark.parametrize(
@@ -293,3 +306,22 @@ def test_unknown_mergeability_is_decided_by_git_and_blocks_the_merge():
         assert "E18" in [i.id for i in evaluate(snapshot).failures]
     snapshot.pr["mergeable"] = False
     assert not evaluate(snapshot).eligible
+
+
+def test_mechanical_data_is_merged_unless_its_sheet_disagrees():
+    snapshot = green()
+    leaf = Leaf(FIL, "/mechanical/0", "add", None, {"value": 2350}, "filament", "M")
+    snapshot.leaves.append(leaf)
+    snapshot.proofs[leaf.key] = {"ok": True, "reason": "", "proof": {}}
+    # Mechanical values alone don't count as sustainability data (E15)...
+    snapshot.review["sustainability"] = {
+        "touched": False,
+        "gate": {"state": "success", "notes": []},
+    }
+    assert evaluate(snapshot, at_merge=True).eligible
+    # ...but one its data sheet doesn't bear out is held like a 🔴 finding.
+    note = "`x/filament.json` `/mechanical/0`: 2530 is not in source_quote"
+    snapshot.review["sustainability"]["gate"]["notes"] = [note]
+    failures = {i.id: i.detail for i in evaluate(snapshot, at_merge=True).failures}
+    assert list(failures) == ["E22"] and "2530 is not in source_quote" in failures["E22"]
+    assert "E22" in [i.id for i in review_items(snapshot) if not i.ok]

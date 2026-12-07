@@ -1,0 +1,12 @@
+{
+  "uuid": "24e34f7e-740d-4465-a91c-e3ed1e474276",
+  "id": "red_gold",
+  "name": "Red Gold",
+  "color_hex": [
+    "#C41E3A",
+    "#D4AF37"
+  ],
+  "traits": {
+    "silk": true
+  }
+}

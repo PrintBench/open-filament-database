@@ -1,0 +1,9 @@
+{
+  "uuid": "0987f951-fc90-4bf9-8353-2ccde7fe32c9",
+  "id": "gray",
+  "name": "Gray",
+  "color_hex": "#76767D",
+  "traits": {
+    "matte": true
+  }
+}

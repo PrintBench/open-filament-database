@@ -1,0 +1,15 @@
+{
+  "uuid": "d6c08085-f021-4f63-9dfd-57133cc086a9",
+  "id": "summer_rainbow",
+  "name": "Summer Rainbow",
+  "color_hex": [
+    "#26A6DA",
+    "#4CCE70",
+    "#DDB233",
+    "#EC6D46",
+    "#E74D6D"
+  ],
+  "traits": {
+    "gradual_color_change": true
+  }
+}
