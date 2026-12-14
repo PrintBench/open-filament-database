@@ -359,6 +359,10 @@
             "generic_id": "GFB99",
             "id": "GFB99",
             "profile_name": "Bambu ABS"
+        },
+        "qidistudio": {
+            "id": "GFB99",
+            "profile_name": "Bambu ABS"
         }
     }
 }

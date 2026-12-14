@@ -1,0 +1,11 @@
+{
+  "uuid": "82d1855b-aa8b-4622-92ed-7fb9a16851ad",
+  "id": "black",
+  "name": "Black",
+  "color_hex": "#0E171B",
+  "discontinued": false,
+  "traits": {
+    "matte": true,
+    "high_flow": true
+  }
+}

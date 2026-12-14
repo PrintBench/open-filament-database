@@ -40,6 +40,10 @@
             "generic_id": "GFL99",
             "id": "GFB99",
             "profile_name": "Overture PLA"
+        },
+        "qidistudio": {
+            "id": "GFL99",
+            "profile_name": "Overture PLA"
         }
     }
 }
